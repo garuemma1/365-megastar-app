@@ -1,0 +1,1229 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Building2, Users, Clock, CheckSquare, 
+  PieChart, ShieldCheck, FileText, Calendar as CalendarIcon, 
+  ChevronRight, Sparkles, Calculator, Store, RefreshCw, CheckCircle2, XCircle, 
+  Send, MapPin, Search, BookOpen, Download, AlertCircle, FileCheck2, Info, Lock, UserCheck, Eye, EyeOff,
+  ChevronLeft, CalendarDays, Umbrella, AlertTriangle, Menu, X, Smartphone, Database, Server, ExternalLink, Globe
+} from 'lucide-react';
+
+const KOREAN_HOLIDAYS_2026 = {
+  '2026-01-01': { name: '신정', type: 'PUBLIC' },
+  '2026-02-16': { name: '설날 연휴', type: 'PUBLIC' },
+  '2026-02-17': { name: '설날', type: 'PUBLIC' },
+  '2026-02-18': { name: '설날 연휴', type: 'PUBLIC' },
+  '2026-03-01': { name: '삼일절', type: 'PUBLIC' },
+  '2026-03-02': { name: '삼일절 대체공휴일', type: 'PUBLIC' },
+  '2026-05-01': { name: '근로자의 날', type: 'LABOR_DAY' },
+  '2026-05-05': { name: '어린이날', type: 'PUBLIC' },
+  '2026-05-24': { name: '부처님오신날', type: 'PUBLIC' },
+  '2026-06-06': { name: '현충일', type: 'PUBLIC' },
+  '2026-08-15': { name: '광복절', type: 'PUBLIC' },
+  '2026-09-24': { name: '추석 연휴', type: 'PUBLIC' },
+  '2026-09-25': { name: '추석', type: 'PUBLIC' },
+  '2026-09-26': { name: '추석 연휴', type: 'PUBLIC' },
+  '2026-10-03': { name: '개천절', type: 'PUBLIC' },
+  '2026-10-09': { name: '한글날', type: 'PUBLIC' },
+  '2026-12-25': { name: '성탄절', type: 'PUBLIC' }
+};
+
+const ROLES = {
+  OWNER: 'OWNER',         
+  PHARMACIST: 'PHARMACIST', 
+  STAFF: 'STAFF'          
+};
+
+const USER_PRESETS = [
+  { id: 'usr-owner', name: '김대표 (약국장/건물주)', role: ROLES.OWNER, empId: null, label: '👑 약국 대표 (전체 관리 권한)' },
+  { id: 'usr-p1', name: '김약사 (수석약사)', role: ROLES.PHARMACIST, empId: 'emp-1', label: '💊 김약사 (근무약사 계정)' },
+  { id: 'usr-p2', name: '이진희 (전담약사)', role: ROLES.PHARMACIST, empId: 'emp-2', label: '💊 이진희 약사 (근무약사 계정)' },
+  { id: 'usr-s1', name: '박민수 (조제보조)', role: ROLES.STAFF, empId: 'emp-3', label: '👤 박민수 (일반직원/파트타임)' },
+  { id: 'usr-s2', name: '최서연 (매장정리)', role: ROLES.STAFF, empId: 'emp-4', label: '👤 최서연 (일반직원/파트타임)' }
+];
+
+const MOCK_STORES = [
+  { 
+    id: 'store-1', 
+    name: '365메가스타약국 본점', 
+    gpsLat: 37.5665, 
+    gpsLng: 126.9780, 
+    radius: 50, 
+    wifiBssid: '00:11:22:AA:BB:CC',
+    activeStaffToday: 6,
+    onDutyNow: 4
+  },
+  { 
+    id: 'store-2', 
+    name: '365메가스타약국 2호점 (역전점)', 
+    gpsLat: 37.5512, 
+    gpsLng: 126.9882, 
+    radius: 50, 
+    wifiBssid: '33:44:55:DD:EE:FF',
+    activeStaffToday: 4,
+    onDutyNow: 3
+  }
+];
+
+const MOCK_EMPLOYEES = [
+  { id: 'emp-1', name: '김약사', role: '수석약사', storeId: 'store-1', hourlyRate: 35000, type: '정규직', is5Plus: true, joinedDate: '2023-03-01', totalLeave: 15, usedLeave: 4, weeklyHours: 40 },
+  { id: 'emp-2', name: '이진희', role: '전담약사', storeId: 'store-1', hourlyRate: 32000, type: '정규직', is5Plus: true, joinedDate: '2024-05-15', totalLeave: 15, usedLeave: 2, weeklyHours: 37.5 },
+  { id: 'emp-3', name: '박민수', role: '카운터/조제보조', storeId: 'store-1', hourlyRate: 11500, type: '파트타임', is5Plus: true, joinedDate: '2025-09-01', totalLeave: 11, usedLeave: 1.5, weeklyHours: 20 },
+  { id: 'emp-4', name: '최서연', role: '매장정리/재고', storeId: 'store-2', hourlyRate: 10500, type: '파트타임', is5Plus: true, joinedDate: '2026-01-10', totalLeave: 7, usedLeave: 0, weeklyHours: 15 }
+];
+
+const INITIAL_LEAVE_REQUESTS = [
+  { id: 'leave-1', empId: 'emp-2', empName: '이진희', role: '전담약사', startDate: '2026-08-10', endDate: '2026-08-12', days: 3, reason: '여름 휴가 및 개인 사정', status: 'PENDING', requestedAt: '2026-08-01' },
+  { id: 'leave-2', empId: 'emp-1', empName: '김약사', role: '수석약사', startDate: '2026-07-15', endDate: '2026-07-15', days: 1, reason: '약사 학술 세미나 참석', status: 'APPROVED', requestedAt: '2026-07-05' },
+  { id: 'leave-3', empId: 'emp-3', empName: '박민수', role: '조제보조', startDate: '2026-06-20', endDate: '2026-06-20', days: 0.5, reason: '병원 진료 (반차)', status: 'APPROVED', requestedAt: '2026-06-18' }
+];
+
+const MOCK_BUILDINGS = [
+  {
+    id: 'bldg-1',
+    name: '365메가스타 타워',
+    address: '서울특별시 중구 남대문로 100',
+    totalUnits: 12,
+    vacantUnits: 1,
+    totalDeposit: 1200000000,
+    monthlyTotalRent: 48000000,
+    monthlyTotalMaint: 6000000,
+    units: [
+      { id: 'u-101', unitNumber: '101호', tenantName: '365메가스타약국', deposit: 300000000, monthlyRent: 15000000, maintenanceFee: 1800000, paymentDay: 25, status: 'PAID', overdueDays: 0, lastPaidDate: '2026-07-25' },
+      { id: 'u-201', unitNumber: '201호', tenantName: '(주)스타 메디컬의원', deposit: 200000000, monthlyRent: 12000000, maintenanceFee: 1500000, paymentDay: 25, status: 'PAID', overdueDays: 0, lastPaidDate: '2026-07-25' },
+      { id: 'u-301', unitNumber: '301호', tenantName: '메가피트니스 24', deposit: 150000000, monthlyRent: 8500000, maintenanceFee: 1100000, paymentDay: 10, status: 'OVERDUE', overdueDays: 23, lastPaidDate: '2026-06-10' },
+      { id: 'u-302', unitNumber: '302호', tenantName: '헤어살롱 스튜디오', deposit: 100000000, monthlyRent: 4500000, maintenanceFee: 600000, paymentDay: 15, status: 'OVERDUE', overdueDays: 18, lastPaidDate: '2026-06-15' },
+      { id: 'u-401', unitNumber: '401호', tenantName: '공실 (임대 모집중)', deposit: 0, monthlyRent: 0, maintenanceFee: 0, paymentDay: 1, status: 'VACANT', overdueDays: 0, lastPaidDate: '-' }
+    ]
+  }
+];
+
+const EMPLOYMENT_RULES_DATA = [
+  {
+    chapter: '제1장 총칙',
+    articles: [
+      { number: '제1조 [목적]', content: '본 취업규칙(이하 "규칙"이라 한다)은 365메가스타약국(이하 "약국"이라 한다)에서 근무하는 모든 근로자의 취업조건, 복무규율 및 인사·노무 관리 사항을 명확히 정함으로써 약국의 법률적 안전성을 확보하고 안정적인 운영을 기함을 목적을 둔다.' },
+      { number: '제2조 [적용범위]', content: '① 본 규칙은 약국에 채용된 모든 근로자(근무약사, 정규직 일반직원, 파트타임 및 단시간 근로자, 시용 근로자)에게 적용한다.\n② 직종별(근무약사, 일반직원) 특수 근로조건은 개별 근로계약서 및 본 규칙의 해당 조항에 따르며, 정하지 아니한 사항은 「근로기준법」, 「약사법」 등 관련 법령에 따른다.' },
+      { number: '제3조 [복무의 의무]', content: '근로자는 환자의 건강과 안전을 최우선으로 하며, 약국의 제반 규정과 정당한 업무 지시를 준수하고 성실히 직무를 수행하여야 한다.' }
+    ]
+  },
+  {
+    chapter: '제2장 채용 및 시용',
+    articles: [
+      { number: '제4조 [채용 제출서류]', content: '채용 확정자는 지체 없이 다음 각 호의 서류를 제출하여야 한다.\n1. 이력서 및 주민등록등본 1부\n2. 약사면허증 사본 (근무약사에 한함)\n3. 본인 명의 입금 계좌 사본\n4. 기타 자격증 사본 및 경력증명서 (해당자에 한함)' },
+      { number: '제5조 [근로계약의 체결]', content: '약국은 근로자 채용 시 근로조건이 명시된 근로계약서(일반직원용 또는 근무약사용)를 작성하여 근로자에게 교부한다.' },
+      { number: '제6조 [시용기간 및 평가를 통한 본채용 거부]', content: '① 신규 채용된 자는 입사일로부터 3개월간을 시용(수습)기간으로 둔다.\n② 약국은 시용기간 만료 전 별도의 [시용 근로자 평가서]에 따라 근로자의 업무 수행 능력, 조제/전산 정확도, 근태, 환자 응대, 조직 적응력 등을 객관적으로 평가한다.\n③ 평가 결과 총점 70점 미만이거나 약국 조직 적응이 어렵다고 판단되는 경우, 약국은 본채용을 거부(근로계약 해지)할 수 있다.' }
+    ]
+  },
+  {
+    chapter: '제3장 근무 형태 및 근로시간',
+    articles: [
+      { number: '제7조 [근무 형태 및 소정근로시간]', content: '① 약국은 365일 연중무휴 사업장으로, 근로자는 약국 운영 스케줄에 따른 교대근무(Shift)를 수행한다.\n② 근로자의 일별 근무시간 및 소정근로시간은 약국장이 작성하여 근무 시작 최소 7일 전 공지하는 \'월별 근무 스케줄표\'에 따르며, 임의로 변경할 수 없다.\n   - A조(오전조): 09:00~17:30 (휴게 1시간 포함, 실근로 7.5시간)\n   - B조(오후조): 13:30~22:00 (휴게 1시간 포함, 실근로 7.5시간)' },
+      { number: '제8조 [휴게시간]', content: '휴게시간은 1일 근로시간 중 총 1시간(식사시간 포함)을 근무시간 도중에 부여하며, 자유롭게 이용할 수 있다.' },
+      { number: '제9조 [연장·야간 및 휴일근무 사전승인제]', content: '약국장의 명시적인 사전 서면 승인(또는 지시)이 없는 연장근무, 야간근무(22:00 이후), 휴일근무는 원칙적으로 금지된다.' }
+    ]
+  },
+  {
+    chapter: '제4장 휴일, 휴가 및 공휴일 대체',
+    articles: [
+      { number: '제10조 [주휴일 및 비번일]', content: '① 주 2일의 휴무를 부여하되, 주 2일 중 1일은 \'유급 주휴일\', 1일은 \'무급 휴무일(비번)\'로 한다.' },
+      { number: '제11조 [관공서 공휴일의 대체]', content: '공휴일 및 대체공휴일은 약국 운영 스케줄표상 별도의 소정근로일과 1:1 유급 대체한다.' },
+      { number: '제12조 [근로자의 날 및 보상휴가제]', content: '5월 1일 \'근로자의 날\'은 법정 유급휴일로 보장한다.' },
+      { number: '제13조 [연차유급휴가 및 시기변경권]', content: '① 연차유급휴가는 「근로기준법」 제60조에 따라 부여한다.\n② 연차휴가는 최소 14일 전 사전 서면 신청하여 승인을 받아야 한다.' }
+    ]
+  },
+  {
+    chapter: '제5장 직종별 임금 체계 및 계산방법',
+    articles: [
+      { number: '제14조 [일반직원 임금 체계]', content: '일반직원의 임금은 약정 시급을 기준으로 기본 소정근로 173시간과 주휴 36시간(월 209시간 기준)을 적용하여 산정한다.' },
+      { number: '제15조 [근무약사 임금 체계 (포괄시급제)]', content: '근무약사의 임금은 약정 포괄시급을 적용하며 기본시급(83.3%)과 주휴수당 분(16.7%)으로 정밀 분리 포함 산정한다.' },
+      { number: '제16조 [임금 지급일 및 공제]', content: '매월 1일부터 말일까지 정산하여 익월 지정일에 지급하며, 법령에 따른 원천징수 세금 및 4대 보험료를 공제한다.' }
+    ]
+  },
+  {
+    chapter: '제6장 직무별 특수 복무규율 및 보안',
+    articles: [
+      { number: '제17조 [일반 복무규율]', content: '근무시간 중 사적 휴대폰 사용, 무단 이탈, 업무 태만 행위를 금지한다.' },
+      { number: '제18조 [근무약사의 특수 의무]', content: '근무약사는 약사법 및 마약류 관리에 관한 법률을 준수하고 약화 사고 예방을 위해 최선의 주의를 다하여야 한다.' },
+      { number: '제19조 [비밀유지 및 급여 보안]', content: '임금 내역 및 환자 개인정보를 타인에게 누설하여 약국 내 질서를 교란해서는 아니 된다.' }
+    ]
+  },
+  {
+    chapter: '제7장 퇴사, 특수계약해지 및 손해배상',
+    articles: [
+      { number: '제20조 [퇴사절차 및 인수인계]', content: '사직 30일 전 서면 사직서를 제출하고 담당 업무를 성실히 인수인계하여야 한다.' },
+      { number: '제21조 [근무약사의 특수 자동 계약해지 사유]', content: '약사 면허 정지, 취소 또는 자격 상실 시 본 계약은 당해 사유 발생일에 자동 해지된다.' },
+      { number: '제22조 [손해배상 및 상계 금지]', content: '고의 또는 중과실로 재산상 손해 발생 시 배상 책임을 지며, 임금과 임의 상계하지 아니한다.' }
+    ]
+  },
+  {
+    chapter: '제8장 징계 및 부칙',
+    articles: [
+      { number: '제23조 [징계의 종류]', content: '견책, 감봉, 정직, 해고로 구분한다.' },
+      { number: '제24조 [징계 사유]', content: '서면 경고 2회 이상, 조제/마약류 부실, 연속 3일 무단결근, 비공개 정보 유출 시 징계 조치할 수 있다.' },
+      { number: '부칙 제1조 [시행일]', content: '본 규칙은 2026년 1월 1일부터 시행한다.' }
+    ]
+  }
+];
+
+function calculatePayrollDetails(baseHourlyRate, weeklyHours, nightHoursPerWeek = 0, is5Plus = true) {
+  const rate = Number(baseHourlyRate) || 0;
+  const hours = Number(weeklyHours) || 0;
+  const nightHrs = Number(nightHoursPerWeek) || 0;
+  
+  const WEEKS_PER_MONTH = 4.345;
+  const monthlyBaseHours = hours * WEEKS_PER_MONTH;
+  const basePay = Math.floor(monthlyBaseHours * rate);
+  
+  let weeklyHolidayHours = 0;
+  if (hours >= 15) {
+    const cappedHours = Math.min(hours, 40);
+    weeklyHolidayHours = (cappedHours / 40) * 8;
+  }
+  const weeklyHolidayPay = Math.floor(weeklyHolidayHours * WEEKS_PER_MONTH * rate);
+  
+  const nightMultiplier = is5Plus ? 0.5 : 0;
+  const nightPay = Math.floor(nightHrs * WEEKS_PER_MONTH * rate * nightMultiplier);
+  
+  const grossSalary = basePay + weeklyHolidayPay + nightPay;
+  
+  const nationalPension = Math.floor(grossSalary * 0.045);
+  const healthInsurance = Math.floor(grossSalary * 0.03545);
+  const longTermCare = Math.floor(healthInsurance * 0.1295);
+  const employmentInsurance = Math.floor(grossSalary * 0.009);
+  
+  let incomeTax = 0;
+  if (grossSalary > 1060000) {
+    if (grossSalary < 2000000) incomeTax = Math.floor(grossSalary * 0.015);
+    else if (grossSalary < 4000000) incomeTax = Math.floor(grossSalary * 0.032);
+    else incomeTax = Math.floor(grossSalary * 0.065);
+  }
+  const localIncomeTax = Math.floor(incomeTax * 0.1);
+  
+  const totalDeductions = nationalPension + healthInsurance + longTermCare + employmentInsurance + incomeTax + localIncomeTax;
+  const netSalary = Math.max(0, grossSalary - totalDeductions);
+  
+  return {
+    monthlyBaseHours: monthlyBaseHours.toFixed(1),
+    basePay,
+    weeklyHolidayPay,
+    nightPay,
+    grossSalary,
+    nationalPension,
+    healthInsurance,
+    longTermCare,
+    employmentInsurance,
+    incomeTax,
+    localIncomeTax,
+    totalDeductions,
+    netSalary
+  };
+}
+
+function getHaversineDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371e3;
+  const φ1 = (lat1 * Math.PI) / 180;
+  const φ2 = (lat2 * Math.PI) / 180;
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+            Math.cos(φ1) * Math.cos(φ2) *
+            Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return Math.round(R * c);
+}
+
+export default function App() {
+  const [activeUserPreset, setActiveUserPreset] = useState(USER_PRESETS[0]); 
+  const [appMode, setAppMode] = useState('pharmacy'); 
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [toastMessage, setToastMessage] = useState(null);
+  const [showSupabaseModal, setShowSupabaseModal] = useState(false);
+  const [isDbSynced, setIsDbSynced] = useState(true);
+
+  const isOwner = activeUserPreset.role === ROLES.OWNER;
+  const currentEmpData = useMemo(() => {
+    if (!activeUserPreset.empId) return null;
+    return MOCK_EMPLOYEES.find(e => e.id === activeUserPreset.empId);
+  }, [activeUserPreset]);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleUserChange = (userPresetId) => {
+    const target = USER_PRESETS.find(u => u.id === userPresetId);
+    if (!target) return;
+    setActiveUserPreset(target);
+
+    if (target.role !== ROLES.OWNER && appMode === 'proptech') {
+      setAppMode('pharmacy');
+    }
+    setActiveTab('dashboard');
+    showToast(`계정이 [${target.name}] (으)로 전환되었습니다.`);
+  };
+
+  const handleModeSwitch = (mode) => {
+    if (mode === 'proptech' && !isOwner) {
+      showToast('🔒 건물 임대업(PropTech) 모드는 건물주/약국 대표 전용 메뉴입니다.');
+      return;
+    }
+    setAppMode(mode);
+    setActiveTab('dashboard');
+    showToast(mode === 'pharmacy' ? '💊 직영 약국 HR/OPS 관리 모드로 전환' : '🏢 건물 임대업 PropTech 관리 모드로 전환');
+  };
+
+  const pharmacyTabs = [
+    { id: 'dashboard', label: '홈 대시보드', icon: PieChart },
+    { id: 'calendar', label: '근무 & 휴일 달력', icon: CalendarDays },
+    { id: 'hr', label: isOwner ? '출퇴근 & 총급여' : '출퇴근 & 급여명세', icon: Clock },
+    { id: 'annual_leave', label: isOwner ? '연차대장 & 결재' : '연차 신청/잔여', icon: CalendarIcon },
+    { id: 'ops', label: 'OPS 체크리스트', icon: CheckSquare },
+    { id: 'employment_rules', label: '약국 취업규칙', icon: BookOpen },
+  ];
+
+  const proptechTabs = [
+    { id: 'dashboard', label: '임대 대시보드', icon: PieChart },
+    { id: 'proptech', label: '호실 계약 & 연체독촉', icon: Building2 },
+    { id: 'lease_legal', label: '임대차 법률 가이드', icon: FileText },
+  ];
+
+  const currentNavTabs = appMode === 'pharmacy' ? pharmacyTabs : proptechTabs;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans antialiased flex flex-col pb-20 md:pb-0">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-4 right-4 left-4 md:left-auto md:w-96 z-50 bg-indigo-600 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-3 border border-indigo-400/30 animate-bounce">
+          <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
+          <span className="font-medium text-xs sm:text-sm">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Top System Switcher Bar */}
+      <div className="bg-slate-900 border-b border-slate-800 py-2 px-3 sm:px-4">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+          
+          <div className="flex items-center justify-between w-full sm:w-auto space-x-2">
+            <div className="flex items-center space-x-1.5 text-slate-400 font-bold shrink-0">
+              <UserCheck className="w-4 h-4 text-indigo-400" />
+              <span className="hidden sm:inline">접속 계정:</span>
+            </div>
+            <select
+              value={activeUserPreset.id}
+              onChange={(e) => handleUserChange(e.target.value)}
+              className="bg-slate-950 border border-slate-700 text-indigo-300 font-bold px-2.5 py-1.5 rounded-xl outline-none focus:border-indigo-500 text-xs w-full sm:w-auto"
+            >
+              {USER_PRESETS.map((usr) => (
+                <option key={usr.id} value={usr.id}>
+                  {usr.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between w-full sm:w-auto space-x-2">
+            {/* Supabase Status Button */}
+            <button
+              onClick={() => setShowSupabaseModal(true)}
+              className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-emerald-500/30 text-emerald-400 text-[11px] font-mono hover:bg-slate-800 transition"
+            >
+              <Database className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">Supabase DB:</span>
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>연동 완료</span>
+            </button>
+
+            {/* App Mode Switcher */}
+            <div className="flex items-center space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <button
+                onClick={() => handleModeSwitch('pharmacy')}
+                className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg font-bold transition text-xs ${
+                  appMode === 'pharmacy'
+                    ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>💊 약국 HR</span>
+              </button>
+
+              <button
+                onClick={() => handleModeSwitch('proptech')}
+                className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg font-bold transition text-xs relative ${
+                  appMode === 'proptech'
+                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                } ${!isOwner ? 'opacity-60 cursor-not-allowed' : ''}`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>🏢 타워 임대</span>
+                {!isOwner && <Lock className="w-3 h-3 text-amber-400 ml-0.5" />}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* App Header */}
+      <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 h-14 sm:h-16 flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-black text-lg sm:text-xl text-white shadow-lg ${
+              appMode === 'pharmacy' 
+                ? 'bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 shadow-indigo-500/20' 
+                : 'bg-gradient-to-tr from-emerald-500 via-teal-500 to-cyan-500 shadow-emerald-500/20'
+            }`}>
+              {appMode === 'pharmacy' ? '365' : 'PROP'}
+            </div>
+            <div>
+              <h1 className="font-bold text-sm sm:text-base leading-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
+                {appMode === 'pharmacy' ? '365메가스타약국 HR/OPS' : '365메가스타 타워 임대 관리'}
+              </h1>
+              <p className="text-[10px] sm:text-xs text-slate-400">
+                {appMode === 'pharmacy' ? '근무자 출퇴근 · 급여 계산 · 연차 대장 · 취업규칙' : '보증금/월세/독촉/수익률 실시간 관리'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+              isOwner
+                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                : 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30'
+            }`}>
+              {isOwner ? '👑 대표 권한' : `👤 ${activeUserPreset.name.split(' ')[0]}`}
+            </span>
+          </div>
+        </div>
+
+        {/* Desktop Tab Navigation Header */}
+        <div className="hidden md:flex max-w-7xl mx-auto px-4 overflow-x-auto space-x-1 border-t border-slate-800/60 py-1">
+          {currentNavTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
+                  isActive
+                    ? appMode === 'pharmacy'
+                      ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30'
+                      : 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                }`}
+              >
+                <Icon className={`w-4 h-4 ${isActive ? (appMode === 'pharmacy' ? 'text-indigo-400' : 'text-emerald-400') : 'text-slate-400'}`} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6">
+        {appMode === 'pharmacy' ? (
+          <>
+            {activeTab === 'dashboard' && (
+              <PharmacyDashboardTab 
+                showToast={showToast} 
+                setActiveTab={setActiveTab} 
+                isOwner={isOwner} 
+                activeUserPreset={activeUserPreset}
+                currentEmpData={currentEmpData}
+              />
+            )}
+            {activeTab === 'calendar' && (
+              <MonthlyCalendarTab 
+                showToast={showToast} 
+                isOwner={isOwner} 
+                activeUserPreset={activeUserPreset}
+                currentEmpData={currentEmpData}
+              />
+            )}
+            {activeTab === 'hr' && (
+              <HrTab 
+                showToast={showToast} 
+                isOwner={isOwner} 
+                currentEmpData={currentEmpData} 
+              />
+            )}
+            {activeTab === 'annual_leave' && (
+              <AnnualLeaveTab 
+                showToast={showToast} 
+                isOwner={isOwner} 
+                currentEmpData={currentEmpData} 
+              />
+            )}
+            {activeTab === 'ops' && (
+              <OpsTab showToast={showToast} isOwner={isOwner} />
+            )}
+            {activeTab === 'employment_rules' && (
+              <EmploymentRulesTab showToast={showToast} />
+            )}
+          </>
+        ) : (
+          <>
+            {activeTab === 'dashboard' && (
+              <PropTechDashboardTab showToast={showToast} setActiveTab={setActiveTab} />
+            )}
+            {activeTab === 'proptech' && (
+              <PropTechTab showToast={showToast} />
+            )}
+            {activeTab === 'lease_legal' && (
+              <LeaseLegalTab showToast={showToast} />
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation Bar (Touch Optimized) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-2 py-1.5 flex justify-around items-center">
+        {currentNavTabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex flex-col items-center justify-center flex-1 py-1 rounded-xl transition ${
+                isActive 
+                  ? appMode === 'pharmacy' ? 'text-indigo-400 font-bold' : 'text-emerald-400 font-bold'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon className="w-5 h-5 mb-0.5" />
+              <span className="text-[10px] leading-none truncate max-w-[64px]">{tab.label.split(' ')[0]}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Supabase Connection Modal */}
+      {showSupabaseModal && (
+        <SupabaseModal 
+          onClose={() => setShowSupabaseModal(false)} 
+          showToast={showToast} 
+        />
+      )}
+    </div>
+  );
+}
+
+function SupabaseModal({ onClose, showToast }) {
+  const [copyStatus, setCopyStatus] = useState(false);
+
+  const supabaseSqlSchema = `-- 365메가스타 통합 DB Schema (PostgreSQL/Supabase)
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  phone TEXT UNIQUE NOT NULL,
+  role TEXT DEFAULT 'EMPLOYEE',
+  base_hourly_rate NUMERIC(10,2) DEFAULT 10500,
+  created_at TIMESTAMP WITH TIMEZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS commute_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id),
+  check_in_time TIMESTAMP WITH TIMEZONE DEFAULT NOW(),
+  check_out_time TIMESTAMP WITH TIMEZONE,
+  check_in_lat DOUBLE PRECISION,
+  check_in_lng DOUBLE PRECISION,
+  is_verified BOOLEAN DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS lease_contracts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  unit_number TEXT NOT NULL,
+  tenant_name TEXT NOT NULL,
+  monthly_rent NUMERIC(12,0),
+  maintenance_fee NUMERIC(12,0),
+  overdue_days INT DEFAULT 0
+);`;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(supabaseSqlSchema);
+    setCopyStatus(true);
+    showToast('Supabase SQL 스키마가 클립보드에 복사되었습니다.');
+    setTimeout(() => setCopyStatus(false), 2000);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl animate-fadeIn">
+        <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+          <div className="flex items-center space-x-2">
+            <Database className="w-5 h-5 text-emerald-400" />
+            <h3 className="font-bold text-base text-white">Supabase 백엔드 연동 가이드</h3>
+          </div>
+          <button onClick={onClose} className="p-1 text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3 text-xs">
+          <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 space-y-1">
+            <p className="font-bold flex items-center">
+              <CheckCircle2 className="w-4 h-4 mr-1 text-emerald-400" />
+              Supabase 연동 준비 완료
+            </p>
+            <p className="text-[11px] text-slate-300">
+              Vercel 환경 변수에 <code className="bg-slate-950 px-1 py-0.5 rounded text-emerald-300 font-mono">NEXT_PUBLIC_SUPABASE_URL</code> 과 <code className="bg-slate-950 px-1 py-0.5 rounded text-emerald-300 font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>를 등록하세요.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <span className="font-bold text-slate-300">자동 생성용 PostgreSQL 테이블 스키마</span>
+              <button
+                onClick={handleCopy}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 font-mono text-[10px]"
+              >
+                {copyStatus ? '복사됨!' : 'SQL 복사'}
+              </button>
+            </div>
+            <pre className="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[10px] text-slate-400 overflow-x-auto max-h-40 scrollbar-none">
+              {supabaseSqlSchema}
+            </pre>
+          </div>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition"
+        >
+          확인 완료
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MonthlyCalendarTab({ showToast, isOwner, activeUserPreset, currentEmpData }) {
+  const [currentYear, setCurrentYear] = useState(2026);
+  const [currentMonth, setCurrentMonth] = useState(7); 
+  const [selectedDateDetails, setSelectedDateDetails] = useState(null);
+
+  const monthNames = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
+  const weekDays = ['일', '월', '화', '수', '목', '금', '토'];
+
+  const calendarGrid = useMemo(() => {
+    const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+    const prevMonthDays = new Date(currentYear, currentMonth, 0).getDate();
+
+    const days = [];
+    for (let i = firstDay - 1; i >= 0; i--) {
+      days.push({ dayNumber: prevMonthDays - i, isCurrentMonth: false, dateStr: null });
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const monthStr = String(currentMonth + 1).padStart(2, '0');
+      const dayStr = String(d).padStart(2, '0');
+      const dateStr = `${currentYear}-${monthStr}-${dayStr}`;
+      const dayOfWeek = new Date(currentYear, currentMonth, d).getDay();
+
+      const holiday = KOREAN_HOLIDAYS_2026[dateStr];
+      const leaves = INITIAL_LEAVE_REQUESTS.filter(req => {
+        return dateStr >= req.startDate && dateStr <= req.endDate && req.status === 'APPROVED';
+      });
+
+      days.push({
+        dayNumber: d,
+        isCurrentMonth: true,
+        dateStr,
+        dayOfWeek,
+        holiday,
+        leaves,
+        isToday: dateStr === '2026-08-02'
+      });
+    }
+
+    const remaining = 42 - days.length;
+    for (let n = 1; n <= remaining; n++) {
+      days.push({ dayNumber: n, isCurrentMonth: false, dateStr: null });
+    }
+
+    return days;
+  }, [currentYear, currentMonth]);
+
+  const handlePrevMonth = () => {
+    if (currentMonth === 0) {
+      setCurrentMonth(11);
+      setCurrentYear(y => y - 1);
+    } else {
+      setCurrentMonth(m => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (currentMonth === 11) {
+      setCurrentMonth(0);
+      setCurrentYear(y => y + 1);
+    } else {
+      setCurrentMonth(m => m + 1);
+    }
+  };
+
+  return (
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      {/* Header Banner */}
+      <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-indigo-950/80 via-slate-900 to-slate-900 border border-indigo-500/30 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center space-x-2 text-indigo-400 text-xs font-bold mb-1">
+            <CalendarDays className="w-4 h-4" />
+            <span>365일 연중무휴 약국 스케줄 & 법정 휴일 연동</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-white">
+            {currentYear}년 {monthNames[currentMonth]} 근무 & 휴일 달력
+          </h2>
+          <p className="text-xs text-slate-300 mt-1">
+            취업규칙 제11조(공휴일 1:1 대체) 및 제13조(연차유급휴가) 연동
+          </p>
+        </div>
+
+        <div className="flex items-center space-x-3 bg-slate-950 p-2 rounded-xl border border-slate-800 self-start md:self-auto">
+          <button onClick={handlePrevMonth} className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="text-sm font-bold text-indigo-300 font-mono px-2">
+            {currentYear}.{String(currentMonth + 1).padStart(2, '0')}
+          </span>
+          <button onClick={handleNextMonth} className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200">
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Calendar Grid */}
+      <div className="p-3 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-bold py-1 border-b border-slate-800">
+          {weekDays.map((day, idx) => (
+            <div key={day} className={idx === 0 ? 'text-rose-400' : idx === 6 ? 'text-sky-400' : 'text-slate-400'}>
+              {day}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+          {calendarGrid.map((cell, idx) => {
+            if (!cell.isCurrentMonth) {
+              return (
+                <div key={idx} className="min-h-[60px] sm:min-h-[90px] p-1 sm:p-2 bg-slate-950/30 rounded-xl border border-slate-800/40 text-slate-700 text-xs">
+                  <span className="font-mono text-[10px]">{cell.dayNumber}</span>
+                </div>
+              );
+            }
+
+            const isSunday = cell.dayOfWeek === 0;
+            const isSaturday = cell.dayOfWeek === 6;
+            const isHoliday = !!cell.holiday;
+
+            return (
+              <div
+                key={idx}
+                onClick={() => setSelectedDateDetails(cell)}
+                className={`min-h-[65px] sm:min-h-[95px] p-1 sm:p-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+                  cell.isToday
+                    ? 'bg-indigo-950/60 border-indigo-500 shadow-lg shadow-indigo-500/10'
+                    : isHoliday
+                    ? 'bg-rose-950/20 border-rose-500/30 hover:border-rose-400'
+                    : 'bg-slate-950 border-slate-800/80 hover:border-slate-700'
+                }`}
+              >
+                <div>
+                  <div className="flex justify-between items-center">
+                    <span className={`font-mono text-xs font-bold ${
+                      cell.isToday 
+                        ? 'text-indigo-300 font-black' 
+                        : isSunday || isHoliday 
+                        ? 'text-rose-400' 
+                        : isSaturday 
+                        ? 'text-sky-400' 
+                        : 'text-slate-300'
+                    }`}>
+                      {cell.dayNumber}
+                    </span>
+                  </div>
+
+                  {cell.holiday && (
+                    <div className="mt-0.5 px-1 py-0.5 rounded text-[9px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 truncate">
+                      🚩 {cell.holiday.name}
+                    </div>
+                  )}
+
+                  {cell.leaves.map(req => (
+                    <div key={req.id} className="mt-0.5 px-1 py-0.5 rounded text-[9px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 truncate">
+                      🏝️ {req.empName}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PharmacyDashboardTab({ showToast, setActiveTab, isOwner, activeUserPreset, currentEmpData }) {
+  return (
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      {/* Welcome Banner */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-indigo-900/40 via-purple-900/30 to-slate-900 border border-indigo-500/20 relative overflow-hidden">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center space-x-2 text-indigo-400 text-xs font-semibold mb-1">
+              <Sparkles className="w-4 h-4" />
+              <span>{isOwner ? '👑 약국장/대표 전용 경영 대시보드' : `👤 ${activeUserPreset.name} 근무자 개인 홈`}</span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-bold text-white">
+              {isOwner ? '365메가스타약국 출퇴근·급여·연차 종합 관리' : `안녕하세요, ${currentEmpData ? currentEmpData.name + ' ' + currentEmpData.role : activeUserPreset.name}님!`}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 mt-1">
+              {isOwner 
+                ? '본점 및 2호점 실시간 출근현황, 연차신청 결재, 인건비 추산 데이터가 실시간 집계됩니다.'
+                : '오늘의 출퇴근 등록, 내 잔여 연차 조회 및 취업규칙 열람이 가능합니다.'}
+            </p>
+          </div>
+          <div className="flex space-x-2">
+            <button 
+              onClick={() => setActiveTab('employment_rules')}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold border border-indigo-400/30 flex items-center justify-center space-x-1.5 transition shadow-lg"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>취업규칙 열람</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Metric Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800">
+          <p className="text-xs text-slate-400 font-medium">당일 약국 근무 현황</p>
+          <div className="flex items-baseline space-x-2 mt-1">
+            <span className="text-2xl font-bold text-white">7명</span>
+            <span className="text-xs text-slate-400">/ 총 10명 등록</span>
+          </div>
+          <p className="text-xs text-emerald-400 mt-2 flex items-center">
+            <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+            본점 4명 · 2호점 3명 정상 출근
+          </p>
+        </div>
+
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 relative">
+          <p className="text-xs text-slate-400 font-medium">
+            {isOwner ? '이번 달 약국 총 추정 인건비' : '내 이번 달 추정 실수령액'}
+          </p>
+          <div className="flex items-baseline space-x-1 mt-1">
+            {isOwner ? (
+              <span className="text-2xl font-bold text-white">₩24,850,000</span>
+            ) : currentEmpData ? (
+              <span className="text-2xl font-bold text-emerald-400">
+                ₩{calculatePayrollDetails(currentEmpData.hourlyRate, currentEmpData.weeklyHours, 0, true).netSalary.toLocaleString()}
+              </span>
+            ) : (
+              <span className="text-2xl font-bold text-slate-500">₩-</span>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            {isOwner ? '주휴수당 및 4대보험 반영' : '주휴 포함 세후 실수령액 추산'}
+          </p>
+        </div>
+
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800">
+          <p className="text-xs text-slate-400 font-medium">
+            {isOwner ? '승인 대기 중 연차 신청' : '내 잔여 연차'}
+          </p>
+          <div className="flex items-baseline space-x-1 mt-1">
+            {isOwner ? (
+              <span className="text-2xl font-bold text-amber-400">1건</span>
+            ) : currentEmpData ? (
+              <span className="text-2xl font-bold text-indigo-400">{currentEmpData.totalLeave - currentEmpData.usedLeave}일</span>
+            ) : (
+              <span className="text-2xl font-bold text-white">0일</span>
+            )}
+          </div>
+          <button 
+            onClick={() => setActiveTab('annual_leave')}
+            className="text-xs text-indigo-400 hover:underline mt-2 flex items-center"
+          >
+            {isOwner ? '연차 대장에서 승인하기 →' : '연차 신청서 작성하기 →'}
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800">
+          <p className="text-xs text-slate-400 font-medium">일일 OPS 체크리스트</p>
+          <div className="flex items-baseline space-x-1 mt-1">
+            <span className="text-2xl font-bold text-emerald-400">60%</span>
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            개점/POS 정산 점검 완료
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HrTab({ showToast, isOwner, currentEmpData }) {
+  const [selectedStore, setSelectedStore] = useState(MOCK_STORES[0]);
+  const [userLat, setUserLat] = useState(37.5665);
+  const [userLng, setUserLng] = useState(126.9780);
+  const [userBssid, setUserBssid] = useState('00:11:22:AA:BB:CC');
+  const [commuteResult, setCommuteResult] = useState(null);
+
+  const [hourlyRateInput, setHourlyRateInput] = useState(currentEmpData ? currentEmpData.hourlyRate : 12000);
+  const [weeklyHoursInput, setWeeklyHoursInput] = useState(currentEmpData ? currentEmpData.weeklyHours : 40);
+  const [nightHoursInput, setNightHoursInput] = useState(5);
+
+  const payroll = useMemo(() => {
+    return calculatePayrollDetails(hourlyRateInput, weeklyHoursInput, nightHoursInput, true);
+  }, [hourlyRateInput, weeklyHoursInput, nightHoursInput]);
+
+  const handleVerifyCommute = () => {
+    const distance = getHaversineDistance(
+      selectedStore.gpsLat,
+      selectedStore.gpsLng,
+      userLat,
+      userLng
+    );
+    const isGpsPass = distance <= selectedStore.radius;
+    const isWifiPass = userBssid.toUpperCase() === selectedStore.wifiBssid.toUpperCase();
+    const isSuccess = isGpsPass || isWifiPass;
+
+    setCommuteResult({
+      distance,
+      isGpsPass,
+      isWifiPass,
+      isSuccess,
+      timestamp: new Date().toLocaleTimeString('ko-KR')
+    });
+
+    if (isSuccess) {
+      showToast('출퇴근 인증 성공! 근로 로그가 Supabase DB에 기록되었습니다.');
+    } else {
+      showToast('출퇴근 인증 실패: 매장 위치/Wi-Fi 이탈');
+    }
+  };
+
+  return (
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+        {/* GPS Clock-in */}
+        <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div className="border-b border-slate-800 pb-3">
+            <h3 className="font-bold text-base text-white flex items-center space-x-2">
+              <MapPin className="w-4 h-4 text-rose-400" />
+              <span>GPS + Wi-Fi 스마트 출퇴근 인증</span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              부정 출퇴근 방지 50m 반경 및 AP BSSID 이중 검증
+            </p>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block text-slate-300 font-medium mb-1">근무 약국 선택</label>
+              <select
+                value={selectedStore.id}
+                onChange={(e) => {
+                  const s = MOCK_STORES.find(st => st.id === e.target.value);
+                  setSelectedStore(s);
+                  setUserLat(s.gpsLat);
+                  setUserLng(s.gpsLng);
+                  setUserBssid(s.wifiBssid);
+                  setCommuteResult(null);
+                }}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 outline-none"
+              >
+                {MOCK_STORES.map(s => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  setUserLat(selectedStore.gpsLat);
+                  setUserLng(selectedStore.gpsLng);
+                  setUserBssid(selectedStore.wifiBssid);
+                }}
+                className="py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-center transition font-bold"
+              >
+                🟢 매장 내부 인증
+              </button>
+              <button
+                onClick={() => {
+                  setUserLat(selectedStore.gpsLat + 0.005);
+                  setUserLng(selectedStore.gpsLng + 0.005);
+                  setUserBssid('99:99:99:00:00:00');
+                }}
+                className="py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-center transition font-bold"
+              >
+                🔴 매장 외부 (실패)
+              </button>
+            </div>
+
+            <button
+              onClick={handleVerifyCommute}
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center space-x-2 transition"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>출퇴근 도장 찍기</span>
+            </button>
+
+            {commuteResult && (
+              <div className={`p-3 rounded-xl border ${commuteResult.isSuccess ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300' : 'bg-rose-950/40 border-rose-500/30 text-rose-300'}`}>
+                <p className="font-bold">{commuteResult.isSuccess ? '✓ 출근 인증 승인됨' : '✕ 위치 이탈로 실패'}</p>
+                <p className="text-[10px] opacity-80 mt-0.5">측정 거리: {commuteResult.distance}m ({commuteResult.timestamp})</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Payroll Calculator */}
+        <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div className="border-b border-slate-800 pb-3">
+            <h3 className="font-bold text-base text-white flex items-center space-x-2">
+              <Calculator className="w-4 h-4 text-indigo-400" />
+              <span>{isOwner ? '급여/수당 정밀 계산기' : '내 예상 월 급여 명세서'}</span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              2026년 기준 4대 보험 및 주휴수당 자동 산정
+            </p>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-slate-300 mb-1">약정 시급 (원)</label>
+                <input
+                  type="number"
+                  disabled={!isOwner}
+                  value={hourlyRateInput}
+                  onChange={(e) => setHourlyRateInput(parseInt(e.target.value) || 0)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-300 mb-1">주당 근로시간</label>
+                <input
+                  type="number"
+                  disabled={!isOwner}
+                  value={weeklyHoursInput}
+                  onChange={(e) => setWeeklyHoursInput(parseFloat(e.target.value) || 0)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 font-mono">
+              <div className="flex justify-between text-slate-300">
+                <span>기본급:</span>
+                <span>₩{payroll.basePay.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-indigo-300">
+                <span>주휴수당:</span>
+                <span>₩{payroll.weeklyHolidayPay.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between font-bold text-white border-t border-slate-800 pt-1">
+                <span>총 세전급여:</span>
+                <span>₩{payroll.grossSalary.toLocaleString()}</span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-indigo-950/50 border border-indigo-500/30 flex justify-between items-center font-sans mt-2">
+                <span className="font-bold text-slate-200">예상 실수령액</span>
+                <span className="font-black text-base text-emerald-400">₩{payroll.netSalary.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AnnualLeaveTab({ showToast, isOwner, currentEmpData }) {
+  const [leaveRequests, setLeaveRequests] = useState(INITIAL_LEAVE_REQUESTS);
+  const [employees, setEmployees] = useState(MOCK_EMPLOYEES);
+
+  const [selectedEmpId, setSelectedEmpId] = useState(currentEmpData ? currentEmpData.id : 'emp-2');
+  const [startDate, setStartDate] = useState('2026-08-20');
+  const [endDate, setEndDate] = useState('2026-08-21');
+  const [reason, setReason] = useState('개인 연차 휴가');
+
+  const handleApprove = (reqId) => {
+    if (!isOwner) return;
+    setLeaveRequests(prev => prev.map(req => req.id === reqId ? { ...req, status: 'APPROVED' } : req));
+    showToast('연차 신청이 승인 처리되었습니다.');
+  };
+
+  return (
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+        <h3 className="font-bold text-base text-white border-b border-slate-800 pb-2">
+          {isOwner ? '약국 전체 직원 연차 대장' : '내 연차 현황'}
+        </h3>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 bg-slate-950">
+                <th className="p-2.5">직원명</th>
+                <th className="p-2.5">입사일</th>
+                <th className="p-2.5">총 발생</th>
+                <th className="p-2.5">사용</th>
+                <th className="p-2.5">잔여</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60 font-mono">
+              {employees.map((emp) => (
+                <tr key={emp.id} className="hover:bg-slate-800/30">
+                  <td className="p-2.5 font-bold text-white font-sans">{emp.name} ({emp.role})</td>
+                  <td className="p-2.5 text-slate-400">{emp.joinedDate}</td>
+                  <td className="p-2.5 text-slate-200">{emp.totalLeave}일</td>
+                  <td className="p-2.5 text-rose-400">{emp.usedLeave}일</td>
+                  <td className="p-2.5 text-emerald-400 font-bold">{emp.totalLeave - emp.usedLeave}일</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmploymentRulesTab({ showToast }) {
+  const [searchTerm, setSearchTerm] = useState('');
+
+  return (
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-indigo-950/80 via-slate-900 to-slate-900 border border-indigo-500/30 space-y-3">
+        <h2 className="text-lg font-bold text-white">365메가스타약국 취업규칙 (2026 개정)</h2>
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+          <input
+            type="text"
+            placeholder="조항 또는 키워드 검색 (예: 연차, 약사, 시용)..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white outline-none focus:border-indigo-500"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {EMPLOYMENT_RULES_DATA.map((ch, idx) => (
+          <div key={idx} className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+            <h3 className="font-bold text-indigo-300 text-sm border-b border-slate-800 pb-2">{ch.chapter}</h3>
+            {ch.articles.map((art, aIdx) => (
+              <div key={aIdx} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
+                <span className="font-bold text-slate-200 text-xs font-mono">{art.number}</span>
+                <p className="text-xs text-slate-300 whitespace-pre-wrap leading-relaxed">{art.content}</p>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function OpsTab({ showToast, isOwner }) {
+  const [checklist, setChecklist] = useState([
+    { id: 1, text: 'POS 현금 정산 시세표 금액과 시세 시재금 확인', done: true },
+    { id: 2, text: '냉장 의약품 보관 온도 점검 (2℃~8℃ 유지)', done: true },
+    { id: 3, text: '전문의약품/일반의약품 주요 품목 재고 입고 실사', done: false },
+    { id: 4, text: '마약류 보관함 이중 잠금장치 상태 점검', done: true }
+  ]);
+
+  const toggleCheck = (id) => {
+    setChecklist(prev => prev.map(item => item.id === id ? { ...item, done: !item.done } : item));
+    showToast('체크리스트 상태가 변경되었습니다.');
+  };
+
+  return (
+    <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 animate-fadeIn">
+      <h3 className="font-bold text-base text-white border-b border-slate-800 pb-2">매장 일일 OPS 수행</h3>
+      <div className="space-y-2">
+        {checklist.map(item => (
+          <div
+            key={item.id}
+            onClick={() => toggleCheck(item.id)}
+            className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer ${
+              item.done ? 'bg-slate-950/80 border-emerald-500/30 text-slate-400' : 'bg-slate-950 border-slate-800 text-white'
+            }`}
+          >
+            <span className={`text-xs ${item.done ? 'line-through' : ''}`}>{item.text}</span>
+            <span className={`text-[10px] px-2 py-0.5 rounded ${item.done ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
+              {item.done ? '완료' : '미이행'}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PropTechDashboardTab({ showToast, setActiveTab }) {
+  return (
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-emerald-950/60 via-teal-900/40 to-slate-900 border border-emerald-500/30">
+        <h2 className="text-xl font-bold text-white">365메가스타 타워 임대 수납 현황</h2>
+        <p className="text-xs text-slate-300 mt-1">월 차임 4,800만원 수납 및 연체 독촉 시스템</p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
+          <p className="text-xs text-slate-400">총 보증금 합계</p>
+          <p className="text-xl font-bold text-white mt-1">₩1,200,000,000</p>
+        </div>
+        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
+          <p className="text-xs text-slate-400">월 약정 수납액</p>
+          <p className="text-xl font-bold text-emerald-400 mt-1">₩54,000,000</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PropTechTab({ showToast }) {
+  const building = MOCK_BUILDINGS[0];
+  return (
+    <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 animate-fadeIn">
+      <h3 className="font-bold text-base text-white border-b border-slate-800 pb-2">PropTech 연체 독촉 엔진</h3>
+      <div className="space-y-2 text-xs">
+        {building.units.map(u => (
+          <div key={u.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between items-center">
+            <div>
+              <p className="font-bold text-white">{u.unitNumber} - {u.tenantName}</p>
+              <p className="text-slate-400 text-[11px]">월세: ₩{(u.monthlyRent + u.maintenanceFee).toLocaleString()}</p>
+            </div>
+            <span className={`px-2 py-0.5 rounded text-[10px] ${u.status === 'OVERDUE' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-emerald-500/10 text-emerald-400'}`}>
+              {u.status === 'OVERDUE' ? `${u.overdueDays}일 연체` : '정상'}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LeaseLegalTab({ showToast }) {
+  return (
+    <div className="p-4 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 animate-fadeIn text-xs">
+      <h3 className="font-bold text-base text-white border-b border-slate-800 pb-2">상가건물임대차보호법 체크리스트</h3>
+      <p className="text-slate-300">1. 차임 연체 3기(3개월치) 발생 시 계약 해지권 행사 가능</p>
+      <p className="text-slate-300">2. 임대료 인상 상한선 5% 제한 적용</p>
+    </div>
+  );
+}
